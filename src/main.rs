@@ -20,6 +20,18 @@ mod cli;
 mod config;
 
 #[derive(thiserror::Error, Debug)]
+pub enum ApplicationError {
+    #[error("File does not exists: {0}")]
+    FileNotExist(PathBuf),
+    #[error("Not a readable file: {0}")]
+    NotReadable(PathBuf),
+    #[error("Cannot load configuration file: {0}")]
+    FileLoadingError(#[from] std::io::Error),
+    #[error("Cannot parse configuration file: {0}")]
+    ConfigParseError(#[from] toml::de::Error),
+}
+
+#[derive(thiserror::Error, Debug)]
 pub enum HandlerError {
     #[error("Cannot load file: {0}")]
     FileNotLoaded(#[from] std::io::Error),
@@ -64,7 +76,14 @@ async fn main() -> anyhow::Result<()> {
                 "Path {} does not exists",
                 route.path.display().bright_yellow().bold()
             );
-            return Err(anyhow::anyhow!("Path does not exist"));
+            anyhow::bail!(ApplicationError::FileNotExist(route.path.clone()));
+        }
+        if !route.path.is_file() && !route.path.is_symlink() {
+            error!(
+                "Path {} doesn't represent a file",
+                route.path.display().bright_yellow().bold()
+            );
+            anyhow::bail!(ApplicationError::NotReadable(route.path.clone()));
         }
 
         let path = Arc::new(route.path.clone());
