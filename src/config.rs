@@ -5,9 +5,9 @@ use std::path::PathBuf;
 #[derive(Deserialize, Debug, Default)]
 pub enum Method {
     #[serde(rename = "GET")]
+    #[default]
     Get,
     #[serde(rename = "POST")]
-    #[default]
     Post,
 }
 impl Display for Method {
