@@ -1,10 +1,10 @@
 use crate::cli::Args;
 use crate::config::{Config, Method};
-use axum::Router;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::{get, post};
+use axum::{Router, http};
 use clap::Parser;
 use owo_colors::OwoColorize;
 use std::fs;
@@ -18,6 +18,26 @@ use tracing::{Level, error, info};
 
 mod cli;
 mod config;
+
+#[derive(thiserror::Error, Debug)]
+pub enum HandlerError {
+    #[error("Cannot load file: {0}")]
+    FileNotLoaded(#[from] std::io::Error),
+    #[error("MIME type detection error: {0}")]
+    MimeDetection(#[from] header::InvalidHeaderValue),
+    #[error("Can't create a response: {0}")]
+    Response(#[from] http::Error),
+}
+impl IntoResponse for HandlerError {
+    fn into_response(self) -> Response {
+        error!("Handler Error: {}", self);
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Internal Server Error: {}", self),
+        )
+            .into_response()
+    }
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -86,24 +106,19 @@ async fn shutdown_signal() {
     }
 }
 
-async fn handler(path: Arc<PathBuf>) -> impl IntoResponse {
-    let mut file = tokio::fs::File::open(&*path)
-        .await
-        .expect("failed to open file");
+async fn handler(path: Arc<PathBuf>) -> Result<Response, HandlerError> {
+    let mut file = tokio::fs::File::open(&*path).await?;
     let mut contents = Vec::new();
-    file.read_to_end(&mut contents)
-        .await
-        .expect("failed to read file");
+    file.read_to_end(&mut contents).await?;
 
     let mime_type = mime_guess::from_path(&*path).first_or_octet_stream();
     let response: Response = Response::builder()
         .status(StatusCode::OK)
         .header(
             header::CONTENT_TYPE,
-            HeaderValue::from_str(mime_type.as_ref()).expect("failed to create a header"),
+            HeaderValue::from_str(mime_type.as_ref())?,
         )
-        .body(contents.into())
-        .expect("failed to build a response");
+        .body(contents.into())?;
 
-    response
+    Ok(response)
 }
