@@ -698,6 +698,7 @@ dependencies = [
  "mime_guess",
  "owo-colors",
  "serde",
+ "serde_json",
  "thiserror",
  "tokio",
  "toml",

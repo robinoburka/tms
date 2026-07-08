@@ -38,7 +38,7 @@ Additionally, you can specify `--host` and/or `--port` parameters to override th
 
 ## Configuration File
 
-The configuration file allows you to specify multiple mapping rules:
+The configuration file allows you to specify multiple mapping rules. A full example is available in [`example.toml`](example.toml).
 
 ```toml
 [[routes]]
@@ -55,3 +55,36 @@ Where:
 - `method` is the HTTP method to match. Only GET and POST are supported for now. Defaults to GET if not specified.
 - `route` is the path to match. The complete path starting from `/` is expected.
 - `path` is the path to the file to serve. The response handler tries to guess the MIME type, so for JSON responses, use the `.json` extension.
+- `status` is the HTTP status code to respond with. Defaults to `200` when `path` is set; otherwise it is required.
+
+A route must set `path`, `status`, or both. A `status`-only route responds with an empty body:
+
+```toml
+[[routes]]
+route = "/health"
+status = 204
+```
+
+### Matching on the request body
+
+A route can define `body_match` rules to return different responses depending on the JSON request body. Each rule has a `match` table of field/value pairs and its own `path`/`status`. Rules are tried in order, and the first one where every field in `match` equals the corresponding field in the request body wins:
+
+```toml
+[[routes]]
+method = "POST"
+route = "/login"
+
+[[routes.body_match]]
+match = { username = "admin", password = "hunter2" }
+path = "file.json"
+
+[[routes.body_match]]
+match = { username = "admin" }
+status = 403
+
+# Fallback response when no body_match rule matches, the body isn't a JSON
+# object, or body_match is empty.
+status = 401
+```
+
+The route's own `path`/`status` (set outside of any `[[routes.body_match]]` block) acts as the fallback response when no rule matches.
